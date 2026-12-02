@@ -1,0 +1,27 @@
+server:
+  port: 8080
+
+spring:
+  config:
+    import: optional:classpath:application-local.yml
+  application:
+    name: mes-experiment3
+  datasource:
+    # 本地机密配置：不在工程中保存数据库密码。
+    # 可在 Windows PowerShell 中设置：$env:MES_DB_PASSWORD='你的MySQL密码'
+    url: ${MES_DB_URL:jdbc:mysql://localhost:3306/mes_experiment3_new?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${MES_DB_USERNAME:root}
+    password: ${MES_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+
+logging:
+  level:
+    com.example.mes: info

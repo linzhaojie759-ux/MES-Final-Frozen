@@ -1,0 +1,15 @@
+target/
+.idea/
+*.iml
+.DS_Store
+src/main/resources/application-local.yml
+bin/
+evidence/
+compare-check/
+mes_acceptance_*/
+.vscode/
+.classpath
+.project
+.settings/
+*.log
+mes-http-evidence.jsonl
