@@ -1,0 +1,60 @@
+name: MES CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      MES_DB_URL: jdbc:mysql://127.0.0.1:3306/mes_ci?serverTimezone=Asia/Shanghai&sslMode=DISABLED&allowPublicKeyRetrieval=true
+      MES_DB_USERNAME: root
+      MES_DB_PASSWORD: ''
+      MES_PHASE3_INTEGRATION: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '19'
+          cache: maven
+      - name: Initialize disposable MySQL database
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed 's/mes_experiment3_new/mes_ci/g' sql/mes_experiment3_new_database.sql | mysql -h 127.0.0.1 -u root
+          mysql -h 127.0.0.1 -u root mes_ci < sql/mes_phase2_foundation.sql
+          mysql -h 127.0.0.1 -u root mes_ci < sql/mes_phase3_execution.sql
+      - name: Check PowerShell syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem scripts/*.ps1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count) { $errors | ForEach-Object { Write-Error $_ }; throw "Syntax error in $($_.Name)" }
+          }
+      - name: Build and run unit and integration tests
+        shell: bash
+        run: |
+          set -o pipefail
+          mvn -B verify 2>&1 | tee maven-ci.log
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mes-test-reports
+          path: |
+            maven-ci.log
+            target/surefire-reports/
+          if-no-files-found: warn
