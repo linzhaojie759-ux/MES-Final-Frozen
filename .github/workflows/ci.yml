@@ -49,6 +49,32 @@ jobs:
         run: |
           set -o pipefail
           mvn -B verify 2>&1 | tee maven-ci.log
+      - name: Run HTTP business acceptance in a separate disposable schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          schema="mes_acceptance_$(date +%Y%m%d%H%M%S)_$(openssl rand -hex 4)"
+          mkdir "$schema"
+          sed "s/mes_experiment3_new/$schema/g" sql/mes_experiment3_new_database.sql > "$schema/initialize.sql"
+          cat sql/mes_phase2_foundation.sql sql/mes_phase3_execution.sql >> "$schema/initialize.sql"
+          mysql -h 127.0.0.1 -u root < "$schema/initialize.sql"
+          export MES_DB_URL="jdbc:mysql://127.0.0.1:3306/$schema?serverTimezone=Asia/Shanghai&sslMode=DISABLED&allowPublicKeyRetrieval=true"
+          export MES_DB_USERNAME=root MES_DB_PASSWORD=''
+          java -jar target/mes-experiment3-1.0.0.jar --server.address=127.0.0.1 --server.port=18080 > "$schema/spring-boot.stdout.log" 2> "$schema/spring-boot.stderr.log" &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..60}; do
+            if ! kill -0 "$app_pid" 2>/dev/null; then echo 'Application exited'; exit 1; fi
+            if curl --fail --silent http://127.0.0.1:18080/api/production-tasks > /dev/null; then ready=true; break; fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then echo 'Application did not become ready'; exit 1; fi
+          pwsh -NoProfile -File scripts/Test-MesWorkflow.ps1 -BaseUrl http://127.0.0.1:18080 -DisposableDatabase -EvidencePath "$schema/mes-http-evidence.jsonl" 2>&1 | tee "$schema/acceptance.log"
+          mysql -h 127.0.0.1 -u root "$schema" --batch -e "SELECT p.pay_type_snapshot,p.basis_value,p.amount FROM mes_payroll_detail p JOIN mes_work_report r ON r.id=p.work_report_id JOIN mes_production_task t ON t.id=r.production_task_id JOIN mes_schedule_result_detail d ON d.id=t.schedule_detail_id JOIN mes_work_order w ON w.id=d.work_order_id JOIN mes_production_order o ON o.id=w.production_order_id ORDER BY p.id" > "$schema/database-links.tsv"
+          test "$(wc -l < "$schema/database-links.tsv")" -eq 3
+          grep -q $'PIECE\t8\t20.00' "$schema/database-links.tsv"
+          grep -q $'TIME\t10\t15.00' "$schema/database-links.tsv"
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -57,4 +83,5 @@ jobs:
           path: |
             maven-ci.log
             target/surefire-reports/
+            mes_acceptance_*/
           if-no-files-found: warn

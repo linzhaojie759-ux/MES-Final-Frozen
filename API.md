@@ -1,6 +1,6 @@
 # MES 接口索引与实测入口
 
-统一响应包含 success、message、data。业务拒绝返回 400，数据库约束冲突由全局处理器返回 409。以下接口实际请求与响应见 evidence/mes-http-evidence.jsonl。示例请求数据由 scripts/Test-MesWorkflow.ps1 生成，历史接口示例见 project_audit。
+统一响应包含 success、message、data。业务拒绝返回 400，数据库约束冲突由全局处理器返回 409。示例请求数据由 scripts/Test-MesWorkflow.ps1 生成；历史证据保留在本地，CI 运行日志可从 Actions artifacts 获取。
 
 | 流程 | 方法与接口 | 输入和响应重点 |
 |---|---|---|

@@ -13,3 +13,6 @@ mes_acceptance_*/
 .settings/
 *.log
 mes-http-evidence.jsonl
+/已完成和未完成事项清单.md
+/最终测试验收报告.md
+/老师要求逐项对照表.md
